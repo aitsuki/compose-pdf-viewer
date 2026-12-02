@@ -56,37 +56,38 @@ object PdfFileUtils {
             val request = Request.Builder()
                 .url(url)
                 .build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) {
-                error("Download $url failed with status code: ${response.code}")
-            }
-            val body = response.body ?: error("Download $url failed, body is null")
-            val contentLength = body.contentLength()
-            if (contentLength < 1) {
-                error("Download $url failed, body is empty")
-            }
-
-            val tempFile = File(context.cacheDir, "${pdfFile.name}.temp")
-            try {
-                body.byteStream().use { inputStream ->
-                    tempFile.outputStream().use { outputStream ->
-                        val buff = ByteArray(8 * 1024)
-                        var downloadLength = 0
-                        while (true) {
-                            val len = inputStream.read(buff)
-                            if (len == -1) break
-                            outputStream.write(buff, 0, len)
-                            downloadLength += len
-                            onProgressChange(downloadLength.toFloat() / contentLength)
-                        }
-                        tempFile.renameTo(pdfFile)
-                    }
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    error("Download $url failed with status code: ${response.code}")
                 }
-            } catch (e: Exception) {
-                tempFile.delete()
-                throw e
+                val body = response.body
+                val contentLength = body.contentLength()
+                if (contentLength < 1) {
+                    error("Download $url failed, body is empty")
+                }
+
+                val tempFile = File(context.cacheDir, "${pdfFile.name}.temp")
+                try {
+                    body.byteStream().use { inputStream ->
+                        tempFile.outputStream().use { outputStream ->
+                            val buff = ByteArray(8 * 1024)
+                            var downloadLength = 0
+                            while (true) {
+                                val len = inputStream.read(buff)
+                                if (len == -1) break
+                                outputStream.write(buff, 0, len)
+                                downloadLength += len
+                                onProgressChange(downloadLength.toFloat() / contentLength)
+                            }
+                            tempFile.renameTo(pdfFile)
+                        }
+                    }
+                } catch (e: Exception) {
+                    tempFile.delete()
+                    throw e
+                }
             }
-            return@withContext pdfFile
+            pdfFile
         }
     }
 

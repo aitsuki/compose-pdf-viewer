@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aitsuki.pdfviewer.compose.PdfViewer
 import com.aitsuki.pdfviewer.util.PdfFileUtils
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 
@@ -30,26 +31,27 @@ import java.io.File
 fun PdfScreen(path: String) {
     val context = LocalContext.current
 
-    var downloading by remember { mutableStateOf(false) }
-    var downloadError by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableFloatStateOf(0f) }
-    var downloadKey by remember { mutableIntStateOf(0) }
-    var pdfFile: File? by remember { mutableStateOf(null) }
+    val isRemote = path.startsWith("http://") || path.startsWith("https://")
+    var downloadKey by remember(path) { mutableIntStateOf(0) }
+    var downloading by remember(path, downloadKey) { mutableStateOf(isRemote) }
+    var downloadError by remember(path, downloadKey) { mutableStateOf(false) }
+    var downloadProgress by remember(path, downloadKey) { mutableFloatStateOf(0f) }
+    var pdfFile by remember(path, downloadKey) { mutableStateOf(if (isRemote) null else File(path)) }
 
     LaunchedEffect(path, downloadKey) {
-        if (path.startsWith("http")) {
+        if (isRemote) {
             try {
-                downloadError = false
-                downloading = true
-                pdfFile = PdfFileUtils.downloadPDF(context, path, { downloadProgress = it })
+                pdfFile = PdfFileUtils.downloadPDF(
+                    context, path, { downloadProgress = it }, cacheEnabled = downloadKey == 0,
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 downloadError = true
             } finally {
                 downloading = false
             }
-        } else {
-            pdfFile = File(path)
         }
     }
 
@@ -75,7 +77,12 @@ fun PdfScreen(path: String) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                pdfFile = it
+                pdfFile = it,
+                errorContent = { _, retryOpen ->
+                    Button(onClick = { if (isRemote) downloadKey++ else retryOpen() }) {
+                        Text("Couldn't open PDF. Retry")
+                    }
+                },
             )
         }
     }
